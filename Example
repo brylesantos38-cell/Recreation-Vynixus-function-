@@ -1,7 +1,7 @@
 -- // Vynixu's DOORS Entity Spawner v1 - Main Execution Script //
 -- This script serves as the core entry point/main file to configure and run custom entities using the spawner module.
 
-local Creator = loadstring(game:HttpGet("https://raw.githubusercontent.com/RegularVynixu/Utilities/main/Doors%20Entity%20Spawner/Source.lua"))()
+local Creator = loadstring(game:HttpGet("https://raw.githubusercontent.com/brylesantos38-cell/Recreation-Vynixus-function-/refs/heads/main/Main"))()
 
 -- Create the entity configuration
 local entity = Creator.createEntity({
