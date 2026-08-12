@@ -1,0 +1,297 @@
+--[[
+    Vynixu's DOORS Entity Spawner v1 (Recreation)
+    Archived & Recreated for educational/utility purposes.
+]]--
+
+local Creator = {}
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local LocalPlayer = Players.LocalPlayer
+
+-- // Function: Create the Entity //
+function Creator.createEntity(config)
+    local entityTable = {
+        Config = {
+            CustomName = config.CustomName or "Unknown",
+            Model = config.Model or "rbxassetid://", 
+            Speed = config.Speed or 100,
+            DelayTime = config.DelayTime or 2,
+            HeightOffset = config.HeightOffset or 0,
+            CanKill = config.CanKill == nil and true or config.CanKill,
+            KillRange = config.KillRange or 50,
+            BackwardsMovement = config.BackwardsMovement or false,
+            BreakLights = config.BreakLights == nil and true or config.BreakLights,
+            FlickerLights = config.FlickerLights or {true, 1},
+            Cycles = config.Cycles or {Min = 1, Max = 1, WaitTime = 2},
+            CamShake = config.CamShake or {true, {5, 15, 0.1, 1}, 100},
+            Jumpscare = config.Jumpscare or {false, {}},
+            CustomDialog = config.CustomDialog or {"You died to who knows what...", "Try again."}
+        },
+        Model = nil
+    }
+
+    -- Load Model
+    if type(entityTable.Config.Model) == "string" and entityTable.Config.Model:match("^http") then
+        local success, result = pcall(function() return game:GetObjects(entityTable.Config.Model)[1] end)
+        if success then entityTable.Model = result end
+    elseif type(entityTable.Config.Model) == "number" or (type(entityTable.Config.Model) == "string" and entityTable.Config.Model:match("^rbxassetid://")) then
+        local id = type(entityTable.Config.Model) == "number" and "rbxassetid://"..entityTable.Config.Model or entityTable.Config.Model
+        local success, result = pcall(function() return game:GetObjects(id)[1] end)
+        if success then entityTable.Model = result end
+    else
+        entityTable.Model = entityTable.Config.Model:Clone()
+    end
+    
+    if not entityTable.Model then
+        warn("DOORS Spawner: Failed to load entity model.")
+        return nil
+    end
+
+    entityTable.Model.Name = entityTable.Config.CustomName
+    
+    -- Assign PrimaryPart if missing
+    if not entityTable.Model.PrimaryPart then
+        local p = Instance.new("Part")
+        p.Size = Vector3.new(2, 2, 2)
+        p.Transparency = 1
+        p.CanCollide = false
+        p.Massless = true
+        p.Parent = entityTable.Model
+        entityTable.Model.PrimaryPart = p
+    end
+
+    return entityTable
+end
+
+-- // Function: Run the Entity //
+function Creator.runEntity(entity)
+    if not entity or not entity.Model then return end
+    local config = entity.Config
+    local model = entity.Model
+    
+    model.Parent = workspace
+    
+    local LatestRoom = ReplicatedStorage:WaitForChild("GameData"):WaitForChild("LatestRoom").Value
+    local startRoom = workspace.CurrentRooms:FindFirstChild(tostring(LatestRoom - 1)) or workspace.CurrentRooms:FindFirstChild(tostring(LatestRoom))
+    if not startRoom then return end
+
+    -- Initial Positioning
+    local startNode = startRoom:FindFirstChild("Nodes") and startRoom.Nodes:FindFirstChild("1")
+    if startNode then
+        model:SetPrimaryPartCFrame(startNode.CFrame + Vector3.new(0, config.HeightOffset, 0))
+    else
+        model:SetPrimaryPartCFrame(startRoom.Base.CFrame + Vector3.new(0, config.HeightOffset + 3, 0))
+    end
+    
+    -- Jumpscare logic
+    local function playJumpscare()
+        if not config.Jumpscare[1] then return end
+        local jConfig = config.Jumpscare[2]
+        
+        local sg = Instance.new("ScreenGui")
+        sg.IgnoreGuiInset = true
+        sg.Parent = game.CoreGui
+        
+        local img = Instance.new("ImageLabel")
+        img.Size = UDim2.new(1, 0, 1, 0)
+        img.BackgroundTransparency = 1
+        img.Image = jConfig.Image1 or ""
+        img.Parent = sg
+        
+        if jConfig.Sound1 then
+            local s1 = Instance.new("Sound")
+            s1.SoundId = type(jConfig.Sound1[1]) == "number" and "rbxassetid://"..jConfig.Sound1[1] or jConfig.Sound1[1]
+            s1.Volume = jConfig.Sound1[2].Volume or 1
+            s1.Parent = sg
+            s1:Play()
+        end
+        
+        if jConfig.Flashing and jConfig.Flashing[1] then
+            task.spawn(function()
+                while sg.Parent do
+                    img.ImageColor3 = jConfig.Flashing[2]
+                    task.wait(0.05)
+                    img.ImageColor3 = Color3.new(1, 1, 1)
+                    task.wait(0.05)
+                end
+            end)
+        end
+        
+        if jConfig.Shake then
+            task.spawn(function()
+                while sg.Parent do
+                    img.Position = UDim2.new(0, math.random(-10, 10), 0, math.random(-10, 10))
+                    task.wait(0.02)
+                end
+            end)
+        end
+        
+        task.wait(jConfig.Tease and math.random(jConfig.Tease.Min, jConfig.Tease.Max) or 2)
+        
+        if jConfig.Sound2 then
+            local s2 = Instance.new("Sound")
+            s2.SoundId = type(jConfig.Sound2[1]) == "number" and "rbxassetid://"..jConfig.Sound2[1] or jConfig.Sound2[1]
+            s2.Volume = jConfig.Sound2[2].Volume or 1
+            s2.Parent = sg
+            s2:Play()
+        end
+        
+        if jConfig.Image2 then img.Image = jConfig.Image2 end
+        task.wait(2)
+        sg:Destroy()
+    end
+    
+    -- Death Execution & Guiding Light Hack
+    local function triggerDeath()
+        local char = LocalPlayer.Character
+        local hum = char and char:FindFirstChild("Humanoid")
+        
+        if hum and hum.Health > 0 then
+            -- Replace Guiding Light Dialog using standard exploit hooks
+            local getCons = getconnections or get_signal_cons
+            if getCons then
+                for _, connection in pairs(getCons(ReplicatedStorage.Bricks.DeathHint.OnClientEvent)) do
+                    if connection.Function then
+                        debug.setupvalue(connection.Function, 1, config.CustomDialog)
+                    end
+                end
+            end
+            
+            -- Set cause of death
+            if ReplicatedStorage:FindFirstChild("GameStats") then
+                local stats = ReplicatedStorage.GameStats:FindFirstChild("Player_"..LocalPlayer.Name)
+                if stats then stats.Total.DeathCause.Value = config.CustomName end
+            end
+            
+            hum.Health = 0
+            playJumpscare()
+        end
+    end
+
+    -- Flicker Lights Prep
+    if config.FlickerLights[1] then
+        task.spawn(function()
+            for i = 1, config.FlickerLights[2] * 2 do
+                for _, room in pairs(workspace.CurrentRooms:GetChildren()) do
+                    for _, asset in pairs(room:GetDescendants()) do
+                        if asset:IsA("Light") then asset.Enabled = not asset.Enabled end
+                    end
+                end
+                task.wait(0.1)
+            end
+        end)
+    end
+    
+    -- Camera Shake Loop
+    local shakeConnection
+    if config.CamShake[1] then
+        local camParams = config.CamShake[2]
+        shakeConnection = RunService.RenderStepped:Connect(function()
+            if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+                local dist = (model.PrimaryPart.Position - LocalPlayer.Character.HumanoidRootPart.Position).Magnitude
+                if dist <= config.CamShake[3] then
+                    local shakeVal = math.clamp((config.CamShake[3] - dist) / config.CamShake[3], 0, 1) * camParams[1]
+                    local cam = workspace.CurrentCamera
+                    cam.CFrame = cam.CFrame * CFrame.Angles(
+                        math.rad(math.random(-shakeVal, shakeVal)), 
+                        math.rad(math.random(-shakeVal, shakeVal)), 
+                        math.rad(math.random(-shakeVal, shakeVal))
+                    )
+                end
+            end
+        end)
+    end
+
+    -- Kill Aura Loop
+    local killConnection
+    if config.CanKill then
+        killConnection = RunService.Heartbeat:Connect(function()
+            if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+                local dist = (model.PrimaryPart.Position - LocalPlayer.Character.HumanoidRootPart.Position).Magnitude
+                if dist <= config.KillRange then
+                    local hiding = LocalPlayer.Character:GetAttribute("Hiding")
+                    if not hiding then
+                        triggerDeath()
+                        killConnection:Disconnect()
+                    end
+                end
+            end
+        end)
+    end
+
+    task.wait(config.DelayTime)
+
+    -- Entity Navigation
+    local cycles = math.random(config.Cycles.Min, config.Cycles.Max)
+    
+    for cycle = 1, cycles do
+        local rooms = workspace.CurrentRooms:GetChildren()
+        table.sort(rooms, function(a, b) return tonumber(a.Name) < tonumber(b.Name) end)
+        
+        -- Forward Pathfinding
+        for _, room in ipairs(rooms) do
+            local nodes = room:FindFirstChild("Nodes")
+            if nodes then
+                local nodeChildren = nodes:GetChildren()
+                table.sort(nodeChildren, function(a, b) return tonumber(a.Name) < tonumber(b.Name) end)
+                
+                for _, node in ipairs(nodeChildren) do
+                    local targetCFrame = node.CFrame + Vector3.new(0, config.HeightOffset, 0)
+                    local dist = (model.PrimaryPart.Position - targetCFrame.Position).Magnitude
+                    local t = dist / config.Speed
+                    
+                    local tween = TweenService:Create(model.PrimaryPart, TweenInfo.new(t, Enum.EasingStyle.Linear), {CFrame = targetCFrame})
+                    tween:Play()
+                    tween.Completed:Wait()
+                end
+            end
+            
+            -- Light shattering 
+            if config.BreakLights then
+                for _, asset in pairs(room:GetDescendants()) do
+                    if asset:IsA("Light") then
+                        asset:Destroy()
+                    elseif asset:IsA("BasePart") and asset.Material == Enum.Material.Neon then
+                        asset.Material = Enum.Material.Glass
+                        asset.Color = Color3.new(0.3, 0.3, 0.3)
+                    end
+                end
+            end
+        end
+        
+        -- Backwards Movement (Rebound)
+        if config.BackwardsMovement and cycle < cycles then
+            local reverseRooms = workspace.CurrentRooms:GetChildren()
+            table.sort(reverseRooms, function(a, b) return tonumber(a.Name) > tonumber(b.Name) end)
+            
+            for _, room in ipairs(reverseRooms) do
+                local nodes = room:FindFirstChild("Nodes")
+                if nodes then
+                    local nodeChildren = nodes:GetChildren()
+                    table.sort(nodeChildren, function(a, b) return tonumber(a.Name) > tonumber(b.Name) end)
+                    
+                    for _, node in ipairs(nodeChildren) do
+                        local targetCFrame = node.CFrame + Vector3.new(0, config.HeightOffset, 0)
+                        local dist = (model.PrimaryPart.Position - targetCFrame.Position).Magnitude
+                        
+                        local tween = TweenService:Create(model.PrimaryPart, TweenInfo.new(dist / config.Speed, Enum.EasingStyle.Linear), {CFrame = targetCFrame})
+                        tween:Play()
+                        tween.Completed:Wait()
+                    end
+                end
+            end
+        end
+        
+        if cycle < cycles then task.wait(config.Cycles.WaitTime) end
+    end
+    
+    -- Cleanup sequence
+    if shakeConnection then shakeConnection:Disconnect() end
+    if killConnection then killConnection:Disconnect() end
+    model:Destroy()
+end
+
+return Creator
