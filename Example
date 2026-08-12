@@ -1,0 +1,64 @@
+-- // Vynixu's DOORS Entity Spawner v1 - Main Execution Script //
+-- This script serves as the core entry point/main file to configure and run custom entities using the spawner module.
+
+local Creator = loadstring(game:HttpGet("https://raw.githubusercontent.com/RegularVynixu/Utilities/main/Doors%20Entity%20Spawner/Source.lua"))()
+
+-- Create the entity configuration
+local entity = Creator.createEntity({
+    CustomName = "EntityName", -- Name of your custom entity
+    Model = "rbxassetid://YOUR_MODEL_ID_HERE", -- Asset ID or URL to the model
+    Speed = 100, -- Movement speed nodes traversal
+    DelayTime = 2, -- Warning time before entity starts moving
+    HeightOffset = 0, -- Vertical offset from nodes
+    CanKill = true, -- Whether the entity can kill players
+    KillRange = 50, -- Distance radius to trigger death
+    BackwardsMovement = false, -- Whether it loops backwards through rooms
+    BreakLights = true, -- Breaks light sources in its path
+    FlickerLights = {
+        true,
+        1, -- Duration/frequency of flickering
+    },
+    Cycles = {
+        Min = 1,
+        Max = 1,
+        WaitTime = 2,
+    },
+    CamShake = {
+        true,
+        {5, 15, 0.1, 1}, -- {Magnitude, Roughness, FadeIn, FadeOut}
+        100, -- Max distance for camera shake
+    },
+    Jumpscare = {
+        true,
+        {
+            Image1 = "rbxassetid://YOUR_IMAGE_ID_1",
+            Image2 = "rbxassetid://YOUR_IMAGE_ID_2",
+            Shake = true,
+            Sound1 = {
+                10483790459,
+                { Volume = 0.5 },
+            },
+            Sound2 = {
+                10483837590,
+                { Volume = 0.5 },
+            },
+            Flashing = {
+                true,
+                Color3.fromRGB(255, 0, 0),
+            },
+            Tease = {
+                true,
+                Min = 1,
+                Max = 3,
+            },
+        },
+    },
+    CustomDialog = {
+        "You died to EntityName.",
+        "Watch out for the warning signs.",
+        "Hide when you hear it coming."
+    }
+})
+
+-- Run the entity sequence in the current game session
+Creator.runEntity(entity)
