@@ -355,3 +355,93 @@ end
 
 getgenv().VynixuEntitySpawnerV1 = Creator
 return Creator
+nge then
+                    local hiding = LocalPlayer.Character:GetAttribute("Hiding")
+                    if not hiding then
+                        triggerDeath()
+                        killConnection:Disconnect()
+                    end
+                end
+            end
+        end)
+    end
+
+    task.wait(config.DelayTime)
+
+    -- Entity Navigation
+    local cycles = math.random(config.Cycles.Min, config.Cycles.Max)
+    
+    for cycle = 1, cycles do
+        local rooms = workspace.CurrentRooms:GetChildren()
+        table.sort(rooms, function(a, b) return tonumber(a.Name) < tonumber(b.Name) end)
+        
+        -- Forward Pathfinding
+        for _, room in ipairs(rooms) do
+            local nodes = room:FindFirstChild("Nodes")
+            if nodes then
+                local nodeChildren = nodes:GetChildren()
+                table.sort(nodeChildren, function(a, b) return tonumber(a.Name) < tonumber(b.Name) end)
+                
+                for _, node in ipairs(nodeChildren) do
+                    local targetCFrame = node.CFrame + Vector3.new(0, config.HeightOffset, 0)
+                    local dist = (model.PrimaryPart.Position - targetCFrame.Position).Magnitude
+                    local t = dist / config.Speed
+                    
+                    local tween = TweenService:Create(model.PrimaryPart, TweenInfo.new(t, Enum.EasingStyle.Linear), {CFrame = targetCFrame})
+                    tween:Play()
+                    tween.Completed:Wait()
+                end
+            end
+            
+            -- Light shattering 
+            if config.BreakLights then
+                for _, asset in pairs(room:GetDescendants()) do
+                    if asset:IsA("Light") then
+                        asset:Destroy()
+                    elseif asset:IsA("BasePart") and asset.Material == Enum.Material.Neon then
+                        asset.Material = Enum.Material.Glass
+                        asset.Color = Color3.new(0.3, 0.3, 0.3)
+                    end
+                end
+            end
+        end
+        
+        -- Backwards Movement (Rebound)
+        if config.BackwardsMovement and cycle < cycles then
+            local reverseRooms = workspace.CurrentRooms:GetChildren()
+            table.sort(reverseRooms, function(a, b) return tonumber(a.Name) > tonumber(b.Name) end)
+            
+            for _, room in ipairs(reverseRooms) do
+                local nodes = room:FindFirstChild("Nodes")
+                if nodes then
+                    local nodeChildren = nodes:GetChildren()
+                    table.sort(nodeChildren, function(a, b) return tonumber(a.Name) > tonumber(b.Name) end)
+                    
+                    for _, node in ipairs(nodeChildren) do
+                        local targetCFrame = node.CFrame + Vector3.new(0, config.HeightOffset, 0)
+                        local dist = (model.PrimaryPart.Position - targetCFrame.Position).Magnitude
+                        
+                        local tween = TweenService:Create(model.PrimaryPart, TweenInfo.new(dist / config.Speed, Enum.EasingStyle.Linear), {CFrame = targetCFrame})
+                        tween:Play()
+                        tween.Completed:Wait()
+                    end
+                end
+            end
+        end
+        
+        if cycle < cycles then task.wait(config.Cycles.WaitTime) end
+    end
+    
+    -- Cleanup sequence
+    if shakeConnection then shakeConnection:Disconnect() end
+    if killConnection then killConnection:Disconnect() end
+    
+    local index = table.find(Creator.ActiveEntities, entity)
+    if index then
+        table.remove(Creator.ActiveEntities, index)
+    end
+    model:Destroy()
+end
+
+getgenv().VynixuEntitySpawnerV1 = Creator
+return Creator
